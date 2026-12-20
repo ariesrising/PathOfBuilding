@@ -311,7 +311,7 @@ void Renderer::Emit(const Quad& q, const Viewport& vp)
 		int i = idx[k];
 		Vtx v;
 		v.x = q.x[i] + vp.x;
-		v.y = q.y[i] + vp.y;
+		v.y = q.y[i] + vp.y - shiftY;
 		v.u = q.s[i];
 		v.v = q.t[i];
 		v.r = q.col[0]; v.g = q.col[1]; v.b = q.col[2]; v.a = q.col[3];
@@ -326,7 +326,7 @@ void Renderer::Flush()
 		batchTex.clear();
 		return;
 	}
-	int sy = fullH - batchVp.h - batchVp.y;
+	int sy = fullH - batchVp.h - (batchVp.y - shiftY);
 	glScissor(batchVp.x, sy, std::max(0, batchVp.w), std::max(0, batchVp.h));
 	for (int i = 0; i < 8; i++) {
 		glActiveTexture(GL_TEXTURE0 + i);
@@ -358,6 +358,7 @@ void Renderer::EndFrame()
 	}
 	glBindVertexArray(vao);
 
+	shiftY = gHost.viewShiftY;
 	std::vector<Layer*> sorted;
 	for (auto& l : layers) sorted.push_back(l.get());
 	std::stable_sort(sorted.begin(), sorted.end(), [](Layer* a, Layer* b) {
@@ -378,6 +379,7 @@ void Renderer::EndFrame()
 		}
 	}
 	Flush();
+	shiftY = 0;
 	glBindVertexArray(0);
 	glDisable(GL_SCISSOR_TEST);
 }

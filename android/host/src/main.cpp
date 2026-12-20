@@ -169,7 +169,7 @@ static int gPressedButton = -1;
 static bool ButtonActive(int id)
 {
 	switch (id) {
-	case TB_KEYBOARD: return SDL_IsTextInputActive();
+	case TB_KEYBOARD: return SDL_IsScreenKeyboardShown(gHost.window) || SDL_IsTextInputActive();
 	case TB_CTRL: return gHost.stickyCtrl;
 	case TB_SHIFT: return gHost.stickyShift;
 	case TB_ALT: return gHost.stickyAlt;
@@ -291,7 +291,25 @@ static const char* gDragButton = "LEFTBUTTON";
 static void SetCursorPhys(float x, float y)
 {
 	gHost.cursorX = (int)x;
-	gHost.cursorY = (int)y;
+	gHost.cursorY = (int)(y + gHost.viewShiftY);
+}
+
+static float gLastTapScreenY = 0;  // where the user last touched, in screen pixels
+
+// Move the scene up while the on-screen keyboard is open if the text box being typed
+// into is in the lower part of the screen
+static void UpdateViewShift()
+{
+	int shift = 0;
+	if (gTouchDevice && SDL_IsScreenKeyboardShown(gHost.window)) {
+		float target = gWinH * 0.30f;
+		float y = gLastTapScreenY + gHost.viewShiftY;  // scene coordinate of the tapped point
+		if (y > gWinH * 0.42f) shift = (int)(y - target);
+	}
+	if (shift != gHost.viewShiftY) {
+		gHost.cursorY += shift - gHost.viewShiftY;
+		gHost.viewShiftY = shift;
+	}
 }
 
 static void Centroid(float& cx, float& cy, float& dist)
@@ -340,6 +358,7 @@ static void HandleFingerDown(const SDL_TouchFingerEvent& e)
 	}
 	gFingers[e.fingerId] = {x, y, x, y, SDL_GetTicks()};
 	if (gTouchMode == TM_TOOLBAR) return;
+	if (!SDL_IsScreenKeyboardShown(gHost.window)) gLastTapScreenY = y;
 	if (gFingers.size() == 1) {
 		gTouchMode = TM_PENDING;
 		SetCursorPhys(x, y);
@@ -854,6 +873,7 @@ extern "C" int main(int argc, char** argv)
 			if (getenv("POB_EXIT_AFTER_SCREENSHOT")) running = false;
 		}
 
+		UpdateViewShift();
 		// keep the on-screen keyboard in step with the focused text box
 		if (gTouchDevice && gWantKeyboard != (SDL_IsTextInputActive() == SDL_TRUE)) {
 			if (gWantKeyboard) SDL_StartTextInput(); else SDL_StopTextInput();

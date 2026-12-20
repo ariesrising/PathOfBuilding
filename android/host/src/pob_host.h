@@ -127,6 +127,7 @@ private:
 	void Flush();
 	void Emit(const Quad& q, const Viewport& vp);
 	Viewport batchVp{-1, -1, -1, -1};
+	int shiftY = 0;
 
 	// texture loading
 	std::mutex texMutex;
@@ -173,6 +174,7 @@ struct Host {
 	// sticky modifiers from the touch toolbar
 	bool stickyCtrl = false, stickyShift = false, stickyAlt = false;
 	bool rightClickMode = false;
+	int viewShiftY = 0;  // physical px the scene is moved up so the on-screen keyboard doesn't cover the text box
 	std::function<void()> requestRedraw;
 };
 extern Host gHost;
