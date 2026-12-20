@@ -145,6 +145,10 @@ function ControlClass:SetFocus(focus)
 			self:OnFocusLost()
 		end
 		self.hasFocus = focus
+		if ShowKeyboard and self.OnChar then
+			-- Mobile host: show the on-screen keyboard while a text box has focus
+			ShowKeyboard(focus, focus and self:IsMouseOver())
+		end
 	end
 end
 

@@ -350,6 +350,11 @@ function launch:CheckForUpdate(inBackground)
 	if self.updateCheckRunning then
 		return
 	end
+	if PLATFORM_MOBILE then
+		-- The mobile app is updated by installing a newer APK
+		self.lastUpdateCheck = GetTime()
+		return
+	end
 	self.updateCheckBackground = inBackground
 	self.updateMsg = "Initialising..."
 	self.updateProgress = "Checking..."

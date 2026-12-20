@@ -1,0 +1,82 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Third-party sources are fetched by android/tools/fetch_deps.sh (see the GitHub workflow)
+def depsDir = System.getenv("POB_DEPS_DIR") ?: "${rootDir}/deps"
+def pobVersion = System.getenv("POB_VERSION_NAME") ?: "dev"
+def pobVersionCode = (System.getenv("POB_VERSION_CODE") ?: "1") as Integer
+
+android {
+    namespace 'org.pathofbuilding.mobile'
+    compileSdk 34
+    ndkVersion System.getenv("POB_NDK_VERSION") ?: "27.2.12479018"
+
+    defaultConfig {
+        applicationId 'org.pathofbuilding.mobile'
+        minSdk 24
+        targetSdk 34
+        versionCode pobVersionCode
+        versionName pobVersion
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
+        externalNativeBuild {
+            cmake {
+                arguments "-DSDL2_SOURCE_DIR=${depsDir}/SDL",
+                          "-DWEBP_SOURCE_DIR=${depsDir}/libwebp",
+                          "-DLUAJIT_DIR=${depsDir}/luajit-android",
+                          "-DANDROID_STL=c++_static",
+                          "-DSDL_STATIC=OFF", "-DSDL_SHARED=ON", "-DSDL_TEST=OFF"
+            }
+        }
+    }
+
+    signingConfigs {
+        release {
+            def ks = System.getenv("POB_KEYSTORE")
+            if (ks) {
+                storeFile file(ks)
+                storePassword System.getenv("POB_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("POB_KEY_ALIAS") ?: "pob"
+                keyPassword System.getenv("POB_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("POB_KEYSTORE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path file('../host/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += ["${depsDir}/SDL/android-project/app/src/main/java"]
+        }
+    }
+
+    androidResources {
+        // the game data zip is already compressed and is streamed out on first launch
+        noCompress += ['zip']
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+        }
+    }
+}

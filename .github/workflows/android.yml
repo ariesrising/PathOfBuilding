@@ -1,0 +1,103 @@
+name: Android APK
+on:
+  push:
+    branches: [ android ]
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'runtime/lua/**'
+      - 'manifest.xml'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Android SDK packages
+        run: |
+          NDK_VERSION=27.2.12479018
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "POB_NDK_VERSION=$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Fetch native dependencies (SDL2, libwebp, LuaJIT)
+        run: |
+          echo "POB_DEPS_DIR=$RUNNER_TEMP/deps" >> "$GITHUB_ENV"
+          android/tools/fetch_deps.sh "$RUNNER_TEMP/deps"
+
+      - name: Package Path of Building data
+        run: |
+          mkdir -p android/app/src/main/assets
+          python3 android/tools/package_data.py . android/app/src/main/assets/pob-data.zip --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_SHA"
+          VERSION=$(sed -n 's/.*<Version number="\([^"]*\)".*/\1/p' manifest.xml | head -1)
+          echo "POB_VERSION_NAME=$VERSION-android.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "POB_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Keep the same debug signing key between builds
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: pob-android-debug-keystore
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.POB_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.POB_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pob.keystore"
+            echo "POB_KEYSTORE=$RUNNER_TEMP/pob.keystore" >> "$GITHUB_ENV"
+            echo "POB_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "No signing secret set; the APK is signed with a throwaway debug key"
+          fi
+
+      - name: Build APK
+        run: gradle -p android assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/apk/release/app-release.apk "out/PathOfBuilding-Android.apk"
+          ls -la out
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PathOfBuilding-Android
+          path: out/PathOfBuilding-Android.apk
+
+      - name: Publish to apk branch
+        run: |
+          cd out
+          cat > README.md <<EOF
+          # Path of Building for Android
+
+          Built from ${GITHUB_SHA} (version ${POB_VERSION_NAME}).
+          Download PathOfBuilding-Android.apk and install it on an arm64 Android 7.0+ phone or tablet.
+          EOF
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b apk
+          git add .
+          git commit -q -m "Android APK ${POB_VERSION_NAME} from ${GITHUB_SHA}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" apk
