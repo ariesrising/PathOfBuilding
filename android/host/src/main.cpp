@@ -34,8 +34,15 @@ uint32_t HostTime()
 	return (uint32_t)(SDL_GetTicks64() - gStartTicks);
 }
 
+#ifdef __ANDROID__
+bool AndroidOpenURL(const char* url);  // http.cpp
+#endif
+
 bool PlatformOpenURL(const char* url)
 {
+#ifdef __ANDROID__
+	if (AndroidOpenURL(url)) return true;
+#endif
 	return SDL_OpenURL(url) == 0;
 }
 

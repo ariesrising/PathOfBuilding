@@ -14,6 +14,28 @@ public final class NativeBridge {
     private NativeBridge() {}
 
     /**
+     * Opens a web page. The Path of Exile account sign-in page opens inside the app (LoginActivity),
+     * everything else in the phone's browser.
+     */
+    public static boolean openUrl(android.app.Activity activity, String url) {
+        try {
+            android.net.Uri uri = android.net.Uri.parse(url);
+            android.content.Intent intent;
+            if ("www.pathofexile.com".equals(uri.getHost()) && "/oauth/authorize".equals(uri.getPath())
+                    && uri.getQueryParameter("redirect_uri") != null) {
+                intent = new android.content.Intent(activity, LoginActivity.class);
+                intent.putExtra(LoginActivity.EXTRA_URL, url);
+            } else {
+                intent = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri);
+            }
+            activity.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * @return { Integer status, String headers, byte[] body, String redirectUrl, String error }
      */
     public static Object[] httpRequest(String url, String method, String[] headers, byte[] body,

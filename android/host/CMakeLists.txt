@@ -11,6 +11,7 @@ set(HOST_SOURCES
     src/api.cpp
     src/subscript.cpp
     src/http.cpp
+    src/socket.cpp
     src/fetch.cpp
     third_party/luautf8/lutf8lib.c
 )

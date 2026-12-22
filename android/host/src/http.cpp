@@ -8,6 +8,56 @@
 #ifdef __ANDROID__
 #include <jni.h>
 
+// Finds NativeBridge. Threads not created by Java use the system class loader, so fall back to
+// the activity's loader. Returns a local reference, or nullptr.
+static jclass FindBridgeClass(JNIEnv* env)
+{
+	jclass cls = env->FindClass("org/pathofbuilding/mobile/NativeBridge");
+	if (cls) return cls;
+	env->ExceptionClear();
+	jobject activity = (jobject)SDL_AndroidGetActivity();
+	jclass actCls = env->GetObjectClass(activity);
+	jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
+	jobject loader = env->CallObjectMethod(activity, getLoader);
+	jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+	jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+	jstring name = env->NewStringUTF("org.pathofbuilding.mobile.NativeBridge");
+	cls = (jclass)env->CallObjectMethod(loader, loadClass, name);
+	env->DeleteLocalRef(name);
+	env->DeleteLocalRef(loaderCls);
+	env->DeleteLocalRef(loader);
+	env->DeleteLocalRef(actCls);
+	env->DeleteLocalRef(activity);
+	if (!cls || env->ExceptionCheck()) {
+		env->ExceptionClear();
+		return nullptr;
+	}
+	return cls;
+}
+
+bool AndroidOpenURL(const char* url)
+{
+	JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
+	if (!env) return false;
+	jclass cls = FindBridgeClass(env);
+	if (!cls) return false;
+	jmethodID mid = env->GetStaticMethodID(cls, "openUrl", "(Landroid/app/Activity;Ljava/lang/String;)Z");
+	bool ok = false;
+	if (mid) {
+		jobject activity = (jobject)SDL_AndroidGetActivity();
+		jstring jurl = env->NewStringUTF(url);
+		ok = env->CallStaticBooleanMethod(cls, mid, activity, jurl);
+		env->DeleteLocalRef(jurl);
+		env->DeleteLocalRef(activity);
+	}
+	if (env->ExceptionCheck()) {
+		env->ExceptionClear();
+		ok = false;
+	}
+	env->DeleteLocalRef(cls);
+	return ok;
+}
+
 void HttpPerform(const HttpRequest& req, HttpResponse& resp)
 {
 	JNIEnv* env = (JNIEnv*)SDL_AndroidGetJNIEnv();
@@ -15,28 +65,10 @@ void HttpPerform(const HttpRequest& req, HttpResponse& resp)
 		resp.error = "No JNI environment";
 		return;
 	}
-	jclass cls = env->FindClass("org/pathofbuilding/mobile/NativeBridge");
+	jclass cls = FindBridgeClass(env);
 	if (!cls) {
-		env->ExceptionClear();
-		// Threads not created by Java use the system class loader, so go through the activity's loader
-		jobject activity = (jobject)SDL_AndroidGetActivity();
-		jclass actCls = env->GetObjectClass(activity);
-		jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader", "()Ljava/lang/ClassLoader;");
-		jobject loader = env->CallObjectMethod(activity, getLoader);
-		jclass loaderCls = env->FindClass("java/lang/ClassLoader");
-		jmethodID loadClass = env->GetMethodID(loaderCls, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-		jstring name = env->NewStringUTF("org.pathofbuilding.mobile.NativeBridge");
-		cls = (jclass)env->CallObjectMethod(loader, loadClass, name);
-		env->DeleteLocalRef(name);
-		env->DeleteLocalRef(loaderCls);
-		env->DeleteLocalRef(loader);
-		env->DeleteLocalRef(actCls);
-		env->DeleteLocalRef(activity);
-		if (!cls || env->ExceptionCheck()) {
-			env->ExceptionClear();
-			resp.error = "NativeBridge class not found";
-			return;
-		}
+		resp.error = "NativeBridge class not found";
+		return;
 	}
 	jmethodID mid = env->GetStaticMethodID(cls, "httpRequest",
 		"(Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;[BZLjava/lang/String;I)[Ljava/lang/Object;");

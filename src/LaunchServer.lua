@@ -179,13 +179,14 @@ end
 -- newly-opened sockets. The OAuth callback server therefore keeps listening for another connection when a request
 -- cannot be handled, instead of giving up immediately.
 --
--- The server waits for up to 60 seconds, or until it receives a valid OAuth response. The authorization URL is copied
+-- The server waits for up to 60 seconds (5 minutes on mobile), or until it receives a valid OAuth response. The authorization URL is copied
 -- to the clipboard before it is opened, so the user can paste it into another browser if needed.
 --
 -- Connections are still handled one at a time. That is sufficient here because the server only needs one valid
 -- callback, while the retry behavior protects it from unrelated connections.
 local attempt = 1
-local stopAt = os.time() + 60
+-- Signing in on a phone takes longer than at a desktop
+local stopAt = os.time() + (PLATFORM_MOBILE and 300 or 60)
 local errMsg
 local shouldRetry, code, state = true, nil, nil
 while (os.time() < stopAt) and shouldRetry do

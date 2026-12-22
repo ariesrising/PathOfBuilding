@@ -16,6 +16,7 @@ lua_State* gL = nullptr;
 
 extern "C" int luaopen_utf8(lua_State* L);
 int luaopen_pobhttp(lua_State* L);
+int luaopen_pobsocket(lua_State* L);
 
 static const char* kAlignMap[] = {"LEFT", "CENTER", "RIGHT", "CENTER_X", "RIGHT_X", nullptr};
 static const char* kFontMap[] = {"FIXED", "VAR", "VAR BOLD", "FONTIN SC", "FONTIN SC ITALIC", "FONTIN", "FONTIN ITALIC", nullptr};
@@ -858,6 +859,8 @@ void RegisterCommon(lua_State* L)
 	lua_setfield(L, -2, "lua-utf8");
 	lua_pushcfunction(L, luaopen_pobhttp);
 	lua_setfield(L, -2, "pobhttp");
+	lua_pushcfunction(L, luaopen_pobsocket);
+	lua_setfield(L, -2, "socket");
 	lua_pop(L, 2);
 	lua_pushboolean(L, 1);
 	lua_setglobal(L, "PLATFORM_MOBILE");
